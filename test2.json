@@ -1,0 +1,268 @@
+{
+  "root": {
+    "id": "cc1ae437",
+    "title": "Lecture 1.pdf",
+    "content": "",
+    "collapsed": false,
+    "children": [
+      {
+        "id": "3aa2a80c",
+        "title": "Chemistry - Definition",
+        "content": "",
+        "collapsed": false,
+        "children": []
+      },
+      {
+        "id": "53a1bf4f",
+        "title": "Atoms",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "d796ba7f",
+            "title": "John Dalton and the Atomic Theory",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "8c38f9ee",
+                "title": "Each element consists of atoms",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              },
+              {
+                "id": "f7d4de64",
+                "title": "Atoms of the same element are identical",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              },
+              {
+                "id": "d2e88d28",
+                "title": "Atoms combine in simple ratios",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              },
+              {
+                "id": "74994267",
+                "title": "Atoms cannot change into atoms of another element",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              },
+              {
+                "id": "5a115533",
+                "title": "Atoms are only rearranged in chemical reactions",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "04526850",
+            "title": "The Structure of the Atom",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "9435c033",
+                "title": "Discovery of the electron by J. J. Thomson",
+                "content": "",
+                "collapsed": false,
+                "children": [
+                  {
+                    "id": "ef5fc339",
+                    "title": "Electrons are negatively charged and low-mass",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "ad3f6614",
+                "title": "Rutherford's Nuclear Theory",
+                "content": "",
+                "collapsed": false,
+                "children": [
+                  {
+                    "id": "f68d504d",
+                    "title": "Most mass and positive charge in the nucleus",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  },
+                  {
+                    "id": "304b43af",
+                    "title": "Electrons are in the surrounding space",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  },
+                  {
+                    "id": "be0da474",
+                    "title": "Number of protons equals the number of electrons in a neutral atom",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  },
+                  {
+                    "id": "72a03421",
+                    "title": "Neutrons discovered by James Chadwick",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "79ab9b89",
+                "title": "Atomic Number and Isotopes",
+                "content": "",
+                "collapsed": false,
+                "children": [
+                  {
+                    "id": "3562e3a6",
+                    "title": "Atomic number (Z) is the number of protons",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  },
+                  {
+                    "id": "56684b54",
+                    "title": "Isotopes have the same number of protons but different numbers of neutrons",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  },
+                  {
+                    "id": "8fe861cd",
+                    "title": "Natural abundance of isotopes",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  },
+                  {
+                    "id": "ac5cd8bf",
+                    "title": "Mass number (A) is the sum of protons and neutrons",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "eb1ec6dd",
+                "title": "Ions",
+                "content": "",
+                "collapsed": false,
+                "children": [
+                  {
+                    "id": "fc433d1d",
+                    "title": "Atoms can become ions by gaining or losing electrons",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  },
+                  {
+                    "id": "123d468f",
+                    "title": "Positively charged ions are cations, negatively charged ions are anions",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "id": "01c01b6a",
+            "title": "Atomic Mass",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "ec73308b",
+                "title": "Average atomic mass calculation",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "0834b7e0",
+        "title": "The Quantum-Mechanical Model",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "95016c8f",
+            "title": "Wave-Particle Duality of Light",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "092af3f2",
+                "title": "Light is electromagnetic radiation",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              },
+              {
+                "id": "cc16b3d7",
+                "title": "Energy of a light photon",
+                "content": "",
+                "collapsed": false,
+                "children": [
+                  {
+                    "id": "86881f61",
+                    "title": "Equation: E = hν",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  },
+                  {
+                    "id": "15bc87a6",
+                    "title": "Equation: KE = hν - φ",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "6b89d72f",
+                "title": "Light can exhibit wave or particle behavior depending on the experiment",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "0c2a646c",
+            "title": "Bohr Model",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "0054b8ad",
+                "title": "Electrons orbit the nucleus in circular paths",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "cards": []
+}

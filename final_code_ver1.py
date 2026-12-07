@@ -1,0 +1,947 @@
+import uuid
+import os
+import json
+import tkinter as tk
+import requests
+import re
+from tkinter import ttk, filedialog, messagebox
+from dataclasses import dataclass, field
+from datetime import date, timedelta
+from typing import List, Dict, Tuple
+from collections import Counter
+try:
+    import pdfplumber
+except ImportError:
+    pdfplumber = None
+
+try:
+    import pymupdf as fitz # PyMuPDF
+except ImportError:
+    fitz = None
+
+# 尝试导入 pdfplumber，如果没安装会提示
+try:
+    import pdfplumber
+except ImportError:
+    pdfplumber = None
+
+# ================== 数据模型 (原 models.py) ==================
+def new_id() -> str:
+    return uuid.uuid4().hex[:8]
+
+@dataclass
+class Node:
+    id: str = field(default_factory=new_id)
+    title: str = "新节点"
+    content: str = ""
+    children: List["Node"] = field(default_factory=list)
+    collapsed: bool = False
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id, "title": self.title, "content": self.content,
+            "collapsed": self.collapsed, "children": [c.to_dict() for c in self.children],
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Node":
+        return cls(
+            id=data.get("id", new_id()), title=data.get("title", ""),
+            content=data.get("content", ""), collapsed=bool(data.get("collapsed", False)),
+            children=[cls.from_dict(c) for c in data.get("children", [])],
+        )
+
+    def walk_all(self):
+        yield self
+        for child in self.children:
+            yield from child.walk_all()
+
+    def walk_visible(self):
+        yield self
+        if not self.collapsed:
+            for child in self.children:
+                yield from child.walk_visible()
+
+    def find(self, node_id: str):
+        for node in self.walk_all():
+            if node.id == node_id:
+                return node
+        return None
+
+    def find_parent(self, node_id: str):
+        for node in self.walk_all():
+            for child in node.children:
+                if child.id == node_id:
+                    return node
+        return None
+
+    def remove_node(self, node_id: str) -> bool:
+        parent = self.find_parent(node_id)
+        if parent is None:
+            return False
+        parent.children = [c for c in parent.children if c.id != node_id]
+        return True
+
+@dataclass
+class Card:
+    id: str = field(default_factory=new_id)
+    node_id: str = ""
+    front: str = ""
+    back: str = ""
+    easiness: float = 2.5
+    interval: int = 0
+    repetitions: int = 0
+    due: str = field(default_factory=lambda: date.today().isoformat())
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id, "node_id": self.node_id, "front": self.front, "back": self.back,
+            "easiness": self.easiness, "interval": self.interval, "repetitions": self.repetitions, "due": self.due,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict) -> "Card":
+        return cls(
+            id=data.get("id", new_id()), node_id=data.get("node_id", ""), front=data.get("front", ""),
+            back=data.get("back", ""), easiness=float(data.get("easiness", 2.5)),
+            interval=int(data.get("interval", 0)), repetitions=int(data.get("repetitions", 0)),
+            due=data.get("due", date.today().isoformat()),
+        )
+
+def compute_layout(root: Node, x0: int = 60, y0: int = 60, dx: int = 240, dy: int = 80):
+    positions: Dict[str, Tuple[float, float]] = {}
+    edges: List[Tuple[str, str]] = []
+    next_y = [y0]
+
+    def rec(node: Node, depth: int) -> float:
+        x = x0 + depth * dx
+        if node.collapsed or not node.children:
+            y = next_y[0]
+            next_y[0] += dy
+        else:
+            child_ys = []
+            for child in node.children:
+                child_y = rec(child, depth + 1)
+                child_ys.append(child_y)
+                edges.append((node.id, child.id))
+            y = (child_ys[0] + child_ys[-1]) / 2
+        positions[node.id] = (x, y)
+        return y
+
+    rec(root, 0)
+    return positions, edges
+
+# ================== SM2 算法 (原 sm2.py) ==================
+def sm2_update(card, quality: int):
+    quality = max(0, min(5, int(quality)))
+    if quality < 3:
+        card.repetitions = 0
+        card.interval = 1
+    else:
+        if card.repetitions == 0:
+            card.interval = 1
+        elif card.repetitions == 1:
+            card.interval = 6
+        else:
+            card.interval = max(1, round(card.interval * card.easiness))
+        card.repetitions += 1
+    card.easiness = card.easiness + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02))
+    if card.easiness < 1.3:
+        card.easiness = 1.3
+    card.due = (date.today() + timedelta(days=card.interval)).isoformat()
+    return card
+
+# ================== PDF 提取 (原 pdf_extractor.py) ==================
+def generate_mindmap_from_text_with_ai(text: str, filename: str, language: str = "English") -> Node:
+    # 全部换成英文提示词，并强烈强调语言要求
+    prompt = f"""
+    You are an expert study assistant. Summarize the following text into a hierarchical mind map outline.
+    
+    [CRITICAL INSTRUCTION] 
+    You MUST output the node titles in **{language}** ONLY. 
+    Do NOT use Chinese unless the target language is Chinese. 
+    Translate all concepts into {language}.
+
+    You must strictly output in valid JSON format without any markdown formatting or other text. 
+    Format exactly like this:
+    {{"title": "Document Title", "children": [{{"title": "Heading 1", "children": [{{"title": "Subheading 1"}}]}}]}}
+    
+    Text to summarize:
+    {text[:4000]}
+    """
+    
+    try:
+        response = requests.post("http://localhost:11434/api/generate", json={
+            "model": "qwen2.5", # 如果你本地有 llama3，建议换成 llama3
+            "prompt": prompt,
+            "stream": False,
+            "format": "json"
+        }, timeout=120)
+        
+        response.raise_for_status()
+        result = response.json()
+        ai_text = result["response"]
+        
+        # ... 下面的解析代码保持原样 ...
+        
+        # 尝试解析 AI 输出的 JSON
+        data = json.loads(ai_text)
+        
+        # 将 AI 的 JSON 结构转为你的 Node 树
+        def dict_to_node(d: dict) -> Node:
+            node = Node(title=d.get("title", "AI节点"))
+            for child_data in d.get("children", []):
+                node.children.append(dict_to_node(child_data))
+            return node
+            
+        root = dict_to_node(data)
+        root.title = filename # 根节点用文件名
+        return root
+    except Exception as e:
+        return Node(title=filename, content=f"AI 生成失败，请确保本地 Ollama 正在运行并已下载模型 (如 ollama run llama3)。错误: {e}")
+def extract_pdf(path: str) -> Node:
+    filename = os.path.basename(path)
+    
+    # 优先使用 PyMuPDF (fitz) 提取 TOC，速度更快
+    if fitz:
+        try:
+            doc = fitz.open(path)
+            toc = doc.get_toc()
+            if toc:
+                # fitz 的 toc 格式: [level, title, page], 需要转换成你的格式
+                formatted_toc = [{"level": item[0], "title": item[1], "page": item[2]} for item in toc]
+                return _from_toc(formatted_toc, filename)
+            # 如果没有 TOC，提取文本给后续的字号分析或 AI
+            text_content = ""
+            for page in doc:
+                text_content += page.get_text()
+            # 如果没有 toc，且文本极短，可能是 PPT 截图或纯图片
+            if len(text_content.strip()) < 50:
+                return Node(title=filename, content="文档可能为纯图片或PPT，无法提取有效文本，建议使用AI总结功能。")
+        except Exception as e:
+            pass # fitz 失败，继续降级到 pdfplumber
+
+    # 降级到 pdfplumber
+    if pdfplumber is None:
+        return Node(title=filename, content="未安装 pdfplumber 或 PyMuPDF，请先安装。")
+    
+    try:
+        with pdfplumber.open(path) as pdf:
+            toc = None
+            try:
+                toc = pdf.toc
+            except Exception:
+                toc = None
+
+            if toc:
+                return _from_toc(toc, filename)
+            # 使用字号分析
+            return _from_font_sizes(pdf, filename)
+    except Exception as exc:
+        return Node(title=filename, content=f"解析 PDF 失败：{exc}")
+
+def _from_toc(toc, filename: str) -> Node:
+    root = Node(title=filename)
+    stack = [(0, root)]
+    for item in toc:
+        level = int(item.get("level", 1))
+        title = (item.get("title") or "").strip()
+        if not title:
+            continue
+        while stack and stack[-1][0] >= level:
+            stack.pop()
+        parent = stack[-1][1] if stack else root
+        node = Node(title=title)
+        parent.children.append(node)
+        stack.append((level, node))
+    if not root.children:
+        root.content = "PDF 有书签，但未能建立层级。"
+    return root
+
+def _from_font_sizes(pdf, filename: str) -> Node:
+    lines = []
+    for page_no, page in enumerate(pdf.pages, start=1):
+        chars = page.chars
+        if not chars:
+            continue
+        chars_sorted = sorted(chars, key=lambda c: (round(c.get("top", 0), 1), c.get("x0", 0)))
+        current = []
+        current_top = None
+        for ch in chars_sorted:
+            top = ch.get("top", 0)
+            if current_top is None or abs(top - current_top) <= 2.5:
+                current.append(ch)
+                if current_top is None:
+                    current_top = top
+            else:
+                line = _make_line(current, page_no)
+                if line["text"]:
+                    lines.append(line)
+                current = [ch]
+                current_top = top
+        if current:
+            line = _make_line(current, page_no)
+            if line["text"]:
+                lines.append(line)
+
+    if not lines:
+        return Node(title=filename, content="未提取到文字。")
+
+    size_counter = Counter()
+    for line in lines:
+        size_counter[round(line["size"], 1)] += len(line["text"])
+
+    body_size = size_counter.most_common(1)[0][0]
+    heading_lines = [line for line in lines if line["size"] >= body_size * 1.12 and len(line["text"]) <= 120]
+
+    if not heading_lines:
+        text = "\n".join(line["text"] for line in lines[:80])
+        return Node(title=filename, content=text[:5000])
+
+    sizes = sorted({round(line["size"], 1) for line in heading_lines}, reverse=True)
+    size_level = {size: index + 1 for index, size in enumerate(sizes)}
+
+    root = Node(title=filename)
+    stack = [(0, root)]
+    for line in heading_lines:
+        level = size_level[round(line["size"], 1)]
+        title = line["text"].strip()
+        if not title:
+            continue
+        while stack and stack[-1][0] >= level:
+            stack.pop()
+        parent = stack[-1][1] if stack else root
+        node = Node(title=title)
+        parent.children.append(node)
+        stack.append((level, node))
+    return root
+
+def _make_line(chars, page_no: int) -> dict:
+    text = "".join(c.get("text", "") for c in chars).strip()
+    sizes = [c.get("size", 0) for c in chars]
+    size = sum(sizes) / len(sizes) if sizes else 0
+    top = min(c.get("top", 0) for c in chars)
+    return {"text": text, "size": size, "top": top, "page": page_no}
+
+# ================== 图形界面 (原 gui.py) ==================
+class MindMapApp:
+    def __init__(self, root):
+        self.root = root
+        self.root.title("PDF 思维导图 + 闪卡")
+        self.root.geometry("1200x760")
+        self.doc_root = Node(title="新建导图", content="")
+        self.selected_id = self.doc_root.id
+        self.cards = []
+        self.positions = {}
+        self.edges = []
+        self.review_queue = []
+        self.current_card = None
+        self.answer_shown = False
+        self.zoom = 1.0
+        self.ZOOM_MIN = 0.3
+        self.ZOOM_MAX = 2.5
+        self.ZOOM_STEP = 1.15
+        self.base_family = "PingFang SC"
+
+        self._build_ui()
+        self.redraw()
+        self.refresh_card_tree()
+        self.select_node(self.doc_root.id)
+
+    def _build_ui(self):
+        toolbar = ttk.Frame(self.root)
+        toolbar.pack(side=tk.TOP, fill=tk.X, padx=4, pady=4)
+        ttk.Button(toolbar, text="从 PDF 生成", command=self.from_pdf_ai).pack(side=tk.LEFT, padx=2)
+        ttk.Button(toolbar, text="新建空白", command=self.new_blank).pack(side=tk.LEFT, padx=2)
+        ttk.Button(toolbar, text="打开项目", command=self.open_project).pack(side=tk.LEFT, padx=2)
+        ttk.Button(toolbar, text="保存项目", command=self.save_project).pack(side=tk.LEFT, padx=2)
+        ttk.Button(toolbar, text="刷新画布", command=self.redraw)#.pack(side=tk.LEFT, padx=2)
+        ttk.Button(toolbar, text="＋", width=3, command=lambda: self._zoom_center(self.ZOOM_STEP)).pack(side=tk.LEFT, padx=2)
+        ttk.Button(toolbar, text="－", width=3, command=lambda: self._zoom_center(1 / self.ZOOM_STEP)).pack(side=tk.LEFT, padx=2)
+        ttk.Button(toolbar, text="100%", command=self._reset_zoom).pack(side=tk.LEFT, padx=2)
+        ttk.Label(toolbar, text="AI 输出语言:").pack(side=tk.LEFT, padx=(10, 2))
+        self.ai_lang_var = tk.StringVar(value="English")  # 默认英文
+        lang_combo = ttk.Combobox(
+            toolbar, textvariable=self.ai_lang_var, 
+            values=["English", "中文", "日本語", "Français", "Deutsch"], 
+            width=10, state="readonly"
+        )
+        lang_combo.pack(side=tk.LEFT, padx=2)
+
+        main = ttk.PanedWindow(self.root, orient=tk.HORIZONTAL)
+        main.pack(fill=tk.BOTH, expand=True, padx=4, pady=4)
+        left = ttk.Frame(main)
+        right = ttk.Frame(main)
+        main.add(left, weight=3)
+        main.add(right, weight=2)
+
+        canvas_frame = ttk.Frame(left)
+        canvas_frame.pack(fill=tk.BOTH, expand=True)
+        self.canvas = tk.Canvas(canvas_frame, bg="#fafafa", highlightthickness=0)
+        self.canvas.grid(row=0, column=0, sticky="nsew")
+        y_scroll = ttk.Scrollbar(canvas_frame, orient=tk.VERTICAL, command=self.canvas.yview)
+        y_scroll.grid(row=0, column=1, sticky="ns")
+        x_scroll = ttk.Scrollbar(canvas_frame, orient=tk.HORIZONTAL, command=self.canvas.xview)
+        x_scroll.grid(row=1, column=0, sticky="ew")
+        self.canvas.configure(yscrollcommand=y_scroll.set, xscrollcommand=x_scroll.set)
+        canvas_frame.rowconfigure(0, weight=1)
+        canvas_frame.columnconfigure(0, weight=1)
+        self.canvas.bind("<MouseWheel>", self._on_mousewheel)                 # Win / macOS
+        self.canvas.bind("<Button-4>", lambda e: self._zoom_at(e.x, e.y, self.ZOOM_STEP))       # Linux 上滚
+        self.canvas.bind("<Button-5>", lambda e: self._zoom_at(e.x, e.y, 1 / self.ZOOM_STEP))   # Linux 下滚
+        self.root.bind("<Control-plus>",  lambda e: self._zoom_center(self.ZOOM_STEP))
+        self.root.bind("<Control-equal>", lambda e: self._zoom_center(self.ZOOM_STEP))
+        self.root.bind("<Control-minus>", lambda e: self._zoom_center(1 / self.ZOOM_STEP))
+        self.root.bind("<Control-0>",     lambda e: self._reset_zoom())
+
+        self.notebook = ttk.Notebook(right)
+        self.notebook.pack(fill=tk.BOTH, expand=True)
+        self.tab_edit = ttk.Frame(self.notebook)
+        self.tab_cards = ttk.Frame(self.notebook)
+        self.tab_review = ttk.Frame(self.notebook)
+        self.notebook.add(self.tab_edit, text="节点编辑")
+        self.notebook.add(self.tab_cards, text="卡片")
+        self.notebook.add(self.tab_review, text="卡片复习")
+        self._build_edit_tab()
+        self._build_cards_tab()
+        self._build_review_tab()
+
+    def from_pdf_ai(self):
+        path = filedialog.askopenfilename(title="选择 PDF", filetypes=[("PDF", "*.pdf")])
+        if not path: return
+        
+        filename = os.path.basename(path)
+        
+        # 提取文本
+        text = ""
+        if fitz:
+            try:
+                doc = fitz.open(path)
+                for page in doc:
+                    text += page.get_text()
+            except Exception as e:
+                messagebox.showerror("错误", f"读取 PDF 文本失败: {e}")
+                return
+        elif pdfplumber:
+            try:
+                with pdfplumber.open(path) as pdf:
+                    for page in pdf.pages:
+                        page_text = page.extract_text()
+                        if page_text:
+                            text += page_text + "\n"
+            except Exception as e:
+                messagebox.showerror("错误", f"读取 PDF 文本失败: {e}")
+                return
+        else:
+            messagebox.showerror("错误", "请先安装 PyMuPDF 或 pdfplumber 以读取文本。")
+            return
+
+        if len(text.strip()) < 50:
+            messagebox.showwarning("警告", "提取到的文本过少，AI 无法有效总结。")
+            return
+
+        # ========== 修复部分开始 ==========
+        # 1. 先获取语言变量
+        target_lang = self.ai_lang_var.get()
+        
+        # 2. 弹窗提示
+        messagebox.showinfo("提示", f"正在调用本地 AI 总结（目标语言: {target_lang}，可能需要几十秒）...")
+        self.root.update() # 刷新 UI，让弹窗先显示出来
+        
+        # 3. 调用 AI 生成
+        self.doc_root = generate_mindmap_from_text_with_ai(text, filename, target_lang)
+        
+        # 4. 刷新界面
+        self.cards = []
+        self.selected_id = self.doc_root.id
+        self.redraw()
+        self.refresh_card_tree()
+        self.select_node(self.doc_root.id)
+        
+        # 5. 完成提示
+        messagebox.showinfo("完成", "AI 导图生成完毕！")
+        # ========== 修复部分结束 ==========
+
+    def _build_edit_tab(self):
+        ttk.Label(self.tab_edit, text="标题").pack(anchor="w", padx=8, pady=(10, 0))
+        self.title_var = tk.StringVar()
+        self.title_entry = ttk.Entry(self.tab_edit, textvariable=self.title_var)
+        self.title_entry.pack(fill=tk.X, padx=8, pady=4)
+        ttk.Label(self.tab_edit, text="内容").pack(anchor="w", padx=8, pady=(6, 0))
+        self.content_text = tk.Text(self.tab_edit, height=10, wrap=tk.WORD)
+        self.content_text.pack(fill=tk.BOTH, expand=True, padx=8, pady=4)
+        btn_frame = ttk.Frame(self.tab_edit)
+        btn_frame.pack(fill=tk.X, padx=8, pady=6)
+
+        # 第一排
+        ttk.Button(btn_frame, text="应用修改", command=self.apply_node_edit).grid(row=0, column=0, padx=2, pady=4, sticky="ew")
+        ttk.Button(btn_frame, text="添加子节点", command=self.add_child_node).grid(row=0, column=1, padx=2, pady=4, sticky="ew")
+        ttk.Button(btn_frame, text="添加同级", command=self.add_sibling_node).grid(row=0, column=2, padx=2, pady=4, sticky="ew")
+
+        # 第二排
+        ttk.Button(btn_frame, text="删除节点", command=self.delete_selected).grid(row=1, column=0, padx=2, pady=4, sticky="ew")
+        ttk.Button(btn_frame, text="折叠/展开", command=self.toggle_collapse).grid(row=1, column=1, columnspan=2, padx=2, pady=4, sticky="ew")
+
+        # 让列宽自动适应
+        btn_frame.columnconfigure(0, weight=1)
+        btn_frame.columnconfigure(1, weight=1)
+        btn_frame.columnconfigure(2, weight=1)
+
+    def _build_cards_tab(self):
+        self.card_tree = ttk.Treeview(self.tab_cards, columns=("front", "due", "reps"), show="headings", height=14)
+        self.card_tree.heading("front", text="卡片正面")
+        self.card_tree.heading("due", text="到期日")
+        self.card_tree.heading("reps", text="复习次数")
+        self.card_tree.column("front", width=100)
+        self.card_tree.column("due", width=50)
+        self.card_tree.column("reps", width=80)
+        self.card_tree.pack(fill=tk.BOTH, expand=True, padx=8, pady=8)
+        self.card_tree.bind("<Double-1>", lambda event: self.edit_card()) # 双击直接编辑卡片
+        
+        btn_frame = ttk.Frame(self.tab_cards)
+        btn_frame.pack(fill=tk.X, padx=8, pady=6)
+            # 第一行按钮 (英文简写版)
+        ttk.Button(btn_frame, text="Card from Node", command=self.make_card_from_selected).grid(row=0, column=0, padx=2, pady=4, sticky="ew")
+        ttk.Button(btn_frame, text="Blank Card", command=self.create_blank_card).grid(row=0, column=1, padx=2, pady=4, sticky="ew")
+        ttk.Button(btn_frame, text="Edit Card", command=self.edit_card).grid(row=0, column=2, padx=2, pady=4, sticky="ew")
+        
+        # 第二行按钮
+        ttk.Button(btn_frame, text="Delete Card", command=self.delete_selected_card).grid(row=1, column=0, padx=2, pady=4, sticky="ew")
+        ttk.Button(btn_frame, text="Jump to Node", command=self.jump_to_card_node).grid(row=1, column=1, columnspan=2, padx=2, pady=4, sticky="ew")
+        
+                # 让列宽自动适应
+        btn_frame.columnconfigure(0, weight=1)
+        btn_frame.columnconfigure(1, weight=1)
+        btn_frame.columnconfigure(2, weight=1)
+
+    def _build_review_tab(self):
+        self.review_front_var = tk.StringVar(value="点击“开始复习”")
+        ttk.Label(self.tab_review, textvariable=self.review_front_var, wraplength=360, font=("Arial", 12)).pack(anchor="w", padx=10, pady=10)
+        self.review_back_text = tk.Text(self.tab_review, height=10, wrap=tk.WORD, state=tk.DISABLED)
+        self.review_back_text.pack(fill=tk.BOTH, expand=True, padx=10, pady=4)
+        btn_frame = ttk.Frame(self.tab_review)
+        btn_frame.pack(fill=tk.X, padx=10, pady=6)
+        ttk.Button(btn_frame, text="开始复习", command=self.start_review).pack(side=tk.LEFT, padx=2)
+        ttk.Button(btn_frame, text="显示答案", command=self.show_answer).pack(side=tk.LEFT, padx=2)
+        rating_frame = ttk.Frame(self.tab_review)
+        rating_frame.pack(fill=tk.X, padx=10, pady=6)
+        ttk.Label(rating_frame, text="评分：").pack(side=tk.LEFT)
+        for quality in range(6):
+            ttk.Button(rating_frame, text=str(quality), width=3, command=lambda q=quality: self.rate_card(q)).pack(side=tk.LEFT, padx=1)
+        self.review_status_var = tk.StringVar(value="")
+        ttk.Label(self.tab_review, textvariable=self.review_status_var).pack(anchor="w", padx=10, pady=6)
+
+    def redraw(self):
+        self.canvas.delete("all")
+        self.positions, self.edges = compute_layout(self.doc_root)
+        z = self.zoom
+        line_w = max(1, int(round(2 * z)))
+
+        for parent_id, child_id in self.edges:
+            if parent_id not in self.positions or child_id not in self.positions:
+               continue
+            x1, y1 = self.positions[parent_id]; x1, y1 = x1 * z, y1 * z
+            x2, y2 = self.positions[child_id]; x2, y2 = x2 * z, y2 * z
+            self.canvas.create_line(x1 + 90 * z, y1, x2 - 90 * z, y2,
+                                    fill="#b0b0b0", width=line_w, smooth=True)
+
+        node_font_size = max(6, int(round(10 * z)))
+        mark_font_size = max(7, int(round(12 * z)))
+
+        for node in self.doc_root.walk_visible():
+            if node.id not in self.positions:
+                continue
+            x, y = self.positions[node.id]; x, y = x * z, y * z
+            w, h = 180 * z, 50 * z
+            fill = "#fff3bf" if node.id == self.selected_id else "#ffffff"
+            outline = "#d4a017" if node.id == self.selected_id else "#888888"
+            tag = f"node:{node.id}"
+            self.canvas.create_rectangle(x - w / 2, y - h / 2, x + w / 2, y + h / 2,
+                                        fill=fill, outline=outline,
+                                        width=max(1, int(round(2 * z))), tags=(tag, "node"))
+            display = node.title if len(node.title) <= 20 else node.title[:19] + "…"
+            self.canvas.create_text(x, y, text=display, width=w - 20 * z,
+                                    font=(self.base_family, node_font_size), tags=(tag, "node"))
+            if node.children:
+                mark = "+" if node.collapsed else "−"
+                self.canvas.create_text(x + w / 2 - 10 * z, y - h / 2 + 10 * z,
+                                        text=mark, font=("Arial", mark_font_size, "bold"),
+                                        tags=(tag, "node"))
+
+        self.canvas.tag_bind("node", "<Button-1>", self.on_canvas_click)
+        self.canvas.tag_bind("node", "<Double-Button-1>", self.on_canvas_double_click)
+
+        bbox = self.canvas.bbox("all")
+        if bbox:
+            self.canvas.configure(scrollregion=(bbox[0] - 60, bbox[1] - 60,
+                                                bbox[2] + 60, bbox[3] + 60))
+        else:
+            self.canvas.configure(scrollregion=(0, 0, 800, 600))
+    def _on_mousewheel(self, event):
+        if event.state & 0x0004:                       # Ctrl 按下 → 缩放
+            factor = self.ZOOM_STEP if event.delta > 0 else 1 / self.ZOOM_STEP
+            self._zoom_at(event.x, event.y, factor)
+        else:                                          # 否则维持原来的纵向滚动
+            self.canvas.yview_scroll(int(-event.delta / 120), "units")
+
+    def _zoom_center(self, factor):
+        """以画布中心为锚点缩放"""
+        self._zoom_at(self.canvas.winfo_width() // 2,
+                    self.canvas.winfo_height() // 2, factor)
+
+    def _reset_zoom(self):
+        """恢复 100%"""
+        self._zoom_at(self.canvas.winfo_width() // 2,
+                    self.canvas.winfo_height() // 2,
+                    1.0 / self.zoom)
+
+    def _zoom_at(self, sx, sy, factor):
+        """以屏幕点 (sx, sy) 为锚点缩放"""
+        old = self.zoom
+        new = max(self.ZOOM_MIN, min(self.ZOOM_MAX, old * factor))
+        if abs(new - old) < 1e-9:
+            return
+        k = new / old
+        # 缩放前鼠标下的世界坐标 → 缩放后它对应的新世界坐标
+        wx = self.canvas.canvasx(sx) * k
+        wy = self.canvas.canvasy(sy) * k
+        self.zoom = new
+        self.redraw()
+        self.root.update_idletasks()                       # 让 scrollregion 先生效
+        self._scroll_world_point_to_screen(wx, wy, sx, sy)
+
+    def _scroll_world_point_to_screen(self, wx, wy, sx, sy):
+        """滚动画布，使世界坐标 (wx, wy) 落在屏幕位置 (sx, sy)"""
+        sr = self.canvas.cget("scrollregion")
+        if not sr:
+            return
+        try:
+            l, t, r, b = map(float, str(sr).split())
+        except Exception:
+            return
+        total_w = max(1.0, r - l)
+        total_h = max(1.0, b - t)
+        fx = (wx - sx - l) / total_w
+        fy = (wy - sy - t) / total_h
+        self.canvas.xview_moveto(max(0.0, min(1.0, fx)))
+        self.canvas.yview_moveto(max(0.0, min(1.0, fy)))
+
+    def on_canvas_click(self, event):
+        item_id = self.canvas.find_withtag("current")
+        if not item_id: return
+        for tag in self.canvas.gettags(item_id[0]):
+            if tag.startswith("node:"):
+                self.select_node(tag.split(":", 1)[1])
+                return
+
+    def on_canvas_double_click(self, event):
+        item_id = self.canvas.find_withtag("current")
+        if not item_id: return
+        for tag in self.canvas.gettags(item_id[0]):
+            if tag.startswith("node:"):
+                self.select_node(tag.split(":", 1)[1])
+                self.title_entry.focus_set()
+                self.title_entry.select_range(0, tk.END)
+                return
+
+    def select_node(self, node_id):
+        node = self.doc_root.find(node_id)
+        if not node: return
+        self.selected_id = node_id
+        self.title_var.set(node.title)
+        self.content_text.delete("1.0", tk.END)
+        self.content_text.insert("1.0", node.content)
+        self.redraw()
+
+    def apply_node_edit(self):
+        node = self.doc_root.find(self.selected_id)
+        if not node: return
+        node.title = self.title_var.get().strip() or "未命名节点"
+        node.content = self.content_text.get("1.0", "end-1c")
+        for card in self.cards:
+            if card.node_id == node.id:
+                card.front = node.title
+                card.back = node.content.strip() or ("；".join(c.title for c in node.children) or "（此节点没有内容）")
+        self.redraw()
+        self.refresh_card_tree()
+
+    def add_child_node(self):
+        parent = self.doc_root.find(self.selected_id)
+        if not parent: return
+        child = Node(title="新子节点")
+        parent.children.append(child)
+        parent.collapsed = False
+        self.selected_id = child.id
+        self.redraw()
+        self.select_node(child.id)
+
+    def add_sibling_node(self):
+        if self.selected_id == self.doc_root.id:
+            messagebox.showinfo("提示", "根节点不能添加同级节点。")
+            return
+        parent = self.doc_root.find_parent(self.selected_id)
+        if not parent: return
+        new_node = Node(title="新同级节点")
+        index = next((i for i, child in enumerate(parent.children) if child.id == self.selected_id), len(parent.children) - 1)
+        parent.children.insert(index + 1, new_node)
+        self.selected_id = new_node.id
+        self.redraw()
+        self.select_node(new_node.id)
+
+    def delete_selected(self):
+        if self.selected_id == self.doc_root.id:
+            messagebox.showinfo("提示", "不能删除根节点。")
+            return
+        node = self.doc_root.find(self.selected_id)
+        if not node: return
+        if not messagebox.askyesno("确认", f"删除节点“{node.title}”及其所有子节点？"):
+            return
+        descendant_ids = {n.id for n in node.walk_all()}
+        self.doc_root.remove_node(self.selected_id)
+        self.cards = [card for card in self.cards if card.node_id not in descendant_ids]
+        self.selected_id = self.doc_root.id
+        self.redraw()
+        self.refresh_card_tree()
+        self.select_node(self.doc_root.id)
+
+    def toggle_collapse(self):
+        node = self.doc_root.find(self.selected_id)
+        if not node: return
+        node.collapsed = not node.collapsed
+        self.redraw()
+
+    def make_card_from_selected(self):
+        node = self.doc_root.find(self.selected_id)
+        if not node: return
+        # 移除了 any(...) 的判断，现在一个节点可以建多张卡
+        back = node.content.strip() or ("；".join(child.title for child in node.children) or "（此节点没有内容）")
+        card = Card(node_id=node.id, front=node.title, back=back)
+        self.cards.append(card)
+        self.refresh_card_tree()
+        self.card_tree.selection_set(card.id)
+        self.notebook.select(self.tab_cards)
+
+    def refresh_card_tree(self):
+        for item in self.card_tree.get_children():
+            self.card_tree.delete(item)
+        for card in sorted(self.cards, key=lambda c: (c.due, c.front)):
+            self.card_tree.insert("", "end", iid=card.id, values=(card.front[:50], card.due, card.repetitions))
+
+    def delete_selected_card(self):
+        selection = self.card_tree.selection()
+        if not selection: return
+        self.cards = [card for card in self.cards if card.id != selection[0]]
+        self.refresh_card_tree()
+
+    def jump_to_card_node(self):
+        selection = self.card_tree.selection()
+        if not selection: return
+        card = next((c for c in self.cards if c.id == selection[0]), None)
+        if card and self.doc_root.find(card.node_id):
+            self.notebook.select(self.tab_edit)
+            
+            # 1. 自动展开该节点的所有父节点
+            self.expand_ancestors(card.node_id)
+            # 2. 重新计算布局（让被藏起来的节点重新出现在画布上）
+            self.redraw()
+            # 3. 选中并高亮
+            self.select_node(card.node_id)
+            # 4. 滚动居中
+            self.center_node_in_view(card.node_id)
+        else:
+            messagebox.showinfo("提示", "找不到对应节点。")
+
+    def expand_ancestors(self, node_id):
+        """往上找，把所有的父节点都展开"""
+        def find_path(node, target_id, path):
+            if node.id == target_id:
+                return path + [node]
+            for child in node.children:
+                res = find_path(child, target_id, path + [node])
+                if res:
+                    return res
+            return None
+        
+        path = find_path(self.doc_root, node_id, [])
+        if path:
+            for ancestor in path[:-1]: # 不包括目标节点自己
+                ancestor.collapsed = False
+
+    def center_node_in_view(self, node_id):
+        """将指定节点滚动到画布视野正中心"""
+        if node_id not in self.positions:
+            return
+        
+        x, y = self.positions[node_id]
+        x, y = x * self.zoom, y * self.zoom 
+        # 获取当前画布的 scrollregion 坐标 (left, top, right, bottom)
+        scrollregion = self.canvas.cget("scrollregion")
+        if not scrollregion:
+            return
+        
+        coords = list(map(float, scrollregion.split()))
+        s_left, s_top, s_right, s_bottom = coords[0], coords[1], coords[2], coords[3]
+        
+        total_w = s_right - s_left
+        total_h = s_bottom - s_top
+        
+        # 获取画布视口宽高
+        self.update_idletasks()
+        cw = self.canvas.winfo_width()
+        ch = self.canvas.winfo_height()
+        
+        # 计算目标点相对于 scrollregion 左上角的偏移
+        rel_x = x - s_left
+        rel_y = y - s_top
+        
+        # 计算居中时，画布左上角应该所处的位置
+        target_left = rel_x - (cw / 2)
+        target_top = rel_y - (ch / 2)
+        
+        # 转换为 0.0 ~ 1.0 的比例
+        fraction_x = target_left / total_w if total_w > 0 else 0
+        fraction_y = target_top / total_h if total_h > 0 else 0
+        
+        # 限制范围，防止越界
+        fraction_x = max(0.0, min(1.0, fraction_x))
+        fraction_y = max(0.0, min(1.0, fraction_y))
+        
+        # 执行滚动
+        self.canvas.xview_moveto(fraction_x)
+        self.canvas.yview_moveto(fraction_y)
+
+    def create_blank_card(self):
+        card = Card(node_id="", front="新卡片", back="")
+        self.cards.append(card)
+        self.refresh_card_tree()
+        self.card_tree.selection_set(card.id)
+        self.edit_card()
+
+    def edit_card(self):
+        selection = self.card_tree.selection()
+        if not selection: return
+        card = next((c for c in self.cards if c.id == selection[0]), None)
+        if not card: return
+
+        win = tk.Toplevel(self.root)
+        win.title("编辑卡片")
+        win.geometry("400x350")
+        win.transient(self.root)
+        win.grab_set()
+
+        ttk.Label(win, text="卡片正面 (问题)").pack(anchor="w", padx=10, pady=(10, 0))
+        front_var = tk.StringVar(value=card.front)
+        ttk.Entry(win, textvariable=front_var).pack(fill=tk.X, padx=10, pady=4)
+
+        ttk.Label(win, text="卡片背面 (答案)").pack(anchor="w", padx=10, pady=(6, 0))
+        back_text = tk.Text(win, height=10, wrap=tk.WORD)
+        back_text.pack(fill=tk.BOTH, expand=True, padx=10, pady=4)
+        back_text.insert("1.0", card.back)
+
+        def save_card():
+            card.front = front_var.get().strip() or "未命名卡片"
+            card.back = back_text.get("1.0", "end-1c")
+            self.refresh_card_tree()
+            win.destroy()
+
+        ttk.Button(win, text="保存", command=save_card).pack(pady=10)
+
+    def start_review(self):
+        today = date.today().isoformat()
+        due_cards = [card for card in self.cards if card.due <= today]
+        if not due_cards:
+            messagebox.showinfo("复习", "今天没有到期卡片。")
+            return
+        self.review_queue = sorted(due_cards, key=lambda c: c.due)
+        self.current_card = None
+        self.answer_shown = False
+        self.next_review_card()
+
+    def next_review_card(self):
+        if not self.review_queue:
+            self.current_card = None
+            self.review_front_var.set("本轮复习完成！")
+            self._set_back_text("")
+            self.review_status_var.set("")
+            return
+        self.current_card = self.review_queue.pop(0)
+        self.answer_shown = False
+        self.review_front_var.set("正面：" + self.current_card.front)
+        self._set_back_text("（点击“显示答案”）")
+        self.review_status_var.set(f"本轮剩余 {len(self.review_queue)} 张，卡片到期日 {self.current_card.due}")
+
+    def _set_back_text(self, text):
+        self.review_back_text.configure(state=tk.NORMAL)
+        self.review_back_text.delete("1.0", tk.END)
+        self.review_back_text.insert("1.0", text)
+        self.review_back_text.configure(state=tk.DISABLED)
+
+    def show_answer(self):
+        if self.current_card:
+            self.answer_shown = True
+            self._set_back_text(self.current_card.back)
+
+    def rate_card(self, quality):
+        if not self.current_card: return
+        if not self.answer_shown:
+            messagebox.showinfo("提示", "请先点击“显示答案”。")
+            return
+        sm2_update(self.current_card, quality)
+        self.refresh_card_tree()
+        self.next_review_card()
+
+    def from_pdf(self):
+        path = filedialog.askopenfilename(title="选择 PDF", filetypes=[("PDF", "*.pdf")])
+        if not path: return
+        self.doc_root = extract_pdf(path)
+        self.cards = []
+        self.selected_id = self.doc_root.id
+        self.redraw()
+        self.refresh_card_tree()
+        self.select_node(self.doc_root.id)
+        messagebox.showinfo("完成", f"已生成导图：{self.doc_root.title}")
+
+    def new_blank(self):
+        if self.cards and not messagebox.askyesno("确认", "新建空白项目会清空当前导图和卡片，继续？"):
+            return
+        self.doc_root = Node(title="新建导图")
+        self.cards = []
+        self.selected_id = self.doc_root.id
+        self.redraw()
+        self.refresh_card_tree()
+        self.select_node(self.doc_root.id)
+
+    def save_project(self):
+        path = filedialog.asksaveasfilename(title="保存项目", defaultextension=".json", filetypes=[("JSON", "*.json")])
+        if not path: return
+        data = {"root": self.doc_root.to_dict(), "cards": [card.to_dict() for card in self.cards]}
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=2)
+        messagebox.showinfo("保存", "项目已保存。")
+
+    def open_project(self):
+        path = filedialog.askopenfilename(title="打开项目", filetypes=[("JSON", "*.json")])
+        if not path: return
+        try:
+            with open(path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            self.doc_root = Node.from_dict(data["root"])
+            self.cards = [Card.from_dict(card_data) for card_data in data.get("cards", [])]
+            self.selected_id = self.doc_root.id
+            self.redraw()
+            self.refresh_card_tree()
+            self.select_node(self.doc_root.id)
+        except Exception as exc:
+            messagebox.showerror("打开失败", str(exc))
+
+# ================== 主程序入口 ==================
+if __name__ == "__main__":
+    root = tk.Tk()
+    app = MindMapApp(root)
+    root.mainloop()
+
+
+
+#加一个加载进度条
+#尝试一下触控板操作（尝试一下缩放）drag
+#跳转（每一个node有自己的address，然后调用move的code）

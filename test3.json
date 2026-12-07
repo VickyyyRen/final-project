@@ -1,0 +1,243 @@
+{
+  "root": {
+    "id": "8bd23283",
+    "title": "lecture 18 MVC.pdf",
+    "content": "",
+    "collapsed": false,
+    "children": [
+      {
+        "id": "d9130a11",
+        "title": "Tkinter Hierarchy",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "b4f436ac",
+            "title": "Inheritance (is-a)",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "e15e2bd3",
+            "title": "Composition (has-a)",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "eb25427b",
+            "title": "Root Window",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "af0cfcd1",
+        "title": "MVC Components",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "b05e3758",
+            "title": "Model",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "ece9fa98",
+                "title": "Data Storage",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "67c1a9c2",
+            "title": "View",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "5cbd7ac8",
+                "title": "GUI Drawing",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "de033a80",
+            "title": "Controller",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "8891823d",
+                "title": "Event Handling",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              },
+              {
+                "id": "7553737c",
+                "title": "Model Updates",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              }
+            ]
+          }
+        ]
+      },
+      {
+        "id": "26913df9",
+        "title": "CounterProgram Example",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "5fbc7b7e",
+            "title": "Class Definition",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "69d3f7f1",
+            "title": "Widget Creation",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "fffe7b5b",
+                "title": "Label Creation",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              },
+              {
+                "id": "29ccd5d5",
+                "title": "Button Creation",
+                "content": "",
+                "collapsed": false,
+                "children": []
+              }
+            ]
+          },
+          {
+            "id": "d7c5f61a",
+            "title": "Event Binding",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "f130968a",
+            "title": "Increment Counter Function",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "2144e0d6",
+        "title": "Best Practices",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "84d59959",
+            "title": "Call Program Instead of View or Controllers Directly",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "221f28ea",
+            "title": "Controllers Update Model Only",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "2ee50101",
+            "title": "View Does Not Update Model",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "b4b07b00",
+        "title": "IntVar for Dynamic Value Management",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "5be2e585",
+            "title": "IntVar Object",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "130b816d",
+            "title": "Linking with Widgets",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "92e9d8ff",
+            "title": "Dynamic Value Management",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          }
+        ]
+      }
+    ]
+  },
+  "cards": [
+    {
+      "id": "87e15299",
+      "node_id": "ece9fa98",
+      "front": "Data Storage",
+      "back": "（此节点没有内容）",
+      "easiness": 2.5,
+      "interval": 0,
+      "repetitions": 1,
+      "due": "2026-12-07",
+      "is_completed": false
+    },
+    {
+      "id": "e73d32b3",
+      "node_id": "fffe7b5b",
+      "front": "Label Creation",
+      "back": "（此节点没有内容）",
+      "easiness": 2.5,
+      "interval": 0,
+      "repetitions": 0,
+      "due": "2026-12-04",
+      "is_completed": false
+    },
+    {
+      "id": "6f401cfc",
+      "node_id": "5be2e585",
+      "front": "IntVar Object",
+      "back": "（此节点没有内容）",
+      "easiness": 2.5,
+      "interval": 0,
+      "repetitions": 0,
+      "due": "2026-12-04",
+      "is_completed": false
+    }
+  ]
+}

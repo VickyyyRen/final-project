@@ -1,0 +1,276 @@
+{
+  "root": {
+    "id": "c6e27795",
+    "title": "Lecture 4.pdf",
+    "content": "",
+    "collapsed": false,
+    "children": [
+      {
+        "id": "f601d924",
+        "title": "The Bond Energy",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "178ca58b",
+            "title": "Definition and Properties",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "1b055078",
+        "title": "The Bond Length",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "d3f45c6e",
+            "title": "Definition",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "66d44052",
+        "title": "Valence Shell Electron Pair Repulsion (VSEPR) Theory",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "c2feb755",
+            "title": "Geometry Determination",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "6bee68f5",
+            "title": "Two Electron Groups: Linear Geometry",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "197a6de2",
+            "title": "Three Electron Groups: Trigonal Planar Geometry",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "230a9312",
+            "title": "Four Electron Groups: Tetrahedral Geometry",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "b2976b2d",
+            "title": "Five Electron Groups: Trigonal Bipyramidal Geometry",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "80cae2a7",
+            "title": "Six Electron Groups: Octahedral Geometry",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "9abd04e6",
+            "title": "Effect of Lone Pairs",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "fcf37f94",
+            "title": "Five Electron Groups with Lone Pairs",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "5138ed5f",
+            "title": "Six Electron Groups with Lone Pairs",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "e1237bf0",
+        "title": "Molecular Orbital Theory: Electron Delocalization",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "50c510b0",
+            "title": "Bond Order",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "5c78557c",
+            "title": "Principles of Molecular Orbital Formation",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "f63797eb",
+            "title": "Orbital Energy Levels",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "2e0923d4",
+            "title": "Stability of Bonds",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "182610bf",
+        "title": "Valence Bond Theory: Orbital Overlap as a Chemical Bond",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "407722a9",
+            "title": "Definition",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "af57d9e6",
+        "title": "Valence Bond Theory: Hybridization of Atomic Orbitals",
+        "content": "",
+        "collapsed": false,
+        "children": [
+          {
+            "id": "9f6983df",
+            "title": "Principles of Hybridization",
+            "content": "",
+            "collapsed": false,
+            "children": []
+          },
+          {
+            "id": "3a478794",
+            "title": "Hybridization Examples",
+            "content": "",
+            "collapsed": false,
+            "children": [
+              {
+                "id": "44228672",
+                "title": "Cгар4sp3 Hybridization",
+                "content": "",
+                "collapsed": false,
+                "children": [
+                  {
+                    "id": "a9bbe71d",
+                    "title": "Geometry and Bonding",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "5dca161c",
+                "title": "Cгар2sp2 Hybridization",
+                "content": "",
+                "collapsed": false,
+                "children": [
+                  {
+                    "id": "61a5cd2b",
+                    "title": "Geometry and Bonding",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  }
+                ]
+              },
+              {
+                "id": "b91ba609",
+                "title": "Cгар2sp Hybridization",
+                "content": "",
+                "collapsed": false,
+                "children": [
+                  {
+                    "id": "7a0413f8",
+                    "title": "Geometry and Bonding",
+                    "content": "",
+                    "collapsed": false,
+                    "children": []
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "cards": [
+    {
+      "id": "3b1a7b60",
+      "node_id": "c2feb755",
+      "front": "Geometry Determination",
+      "back": "（此节点没有内容）",
+      "easiness": 2.5,
+      "interval": 0,
+      "repetitions": 1,
+      "due": "2026-12-06",
+      "is_completed": false
+    },
+    {
+      "id": "2cc5a792",
+      "node_id": "230a9312",
+      "front": "Four Electron Groups: Tetrahedral Geometry",
+      "back": "（此节点没有内容）",
+      "easiness": 2.5,
+      "interval": 0,
+      "repetitions": 1,
+      "due": "2026-12-04",
+      "is_completed": false
+    },
+    {
+      "id": "b9cd88a9",
+      "node_id": "5138ed5f",
+      "front": "Six Electron Groups with Lone Pairs",
+      "back": "（此节点没有内容）",
+      "easiness": 2.5,
+      "interval": 0,
+      "repetitions": 1,
+      "due": "2026-12-03",
+      "is_completed": true
+    },
+    {
+      "id": "8d5d365e",
+      "node_id": "7a0413f8",
+      "front": "Geometry and Bonding",
+      "back": "（此节点没有内容）",
+      "easiness": 2.5,
+      "interval": 0,
+      "repetitions": 1,
+      "due": "2026-12-03",
+      "is_completed": true
+    }
+  ]
+}
